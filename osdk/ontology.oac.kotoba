@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-0710
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.ironoreminingoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-0710")
+  (:iri-base "https://itonami.cloud/ns/iron-ore-mining-operations#")
+
+  (class :iron-ore-mining-operations/OreProductionRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:iron-ore-mining-operations/DomainGovernedArtifact])
+    (:primary-key :iron-ore-mining-operations/entityId)
+    (:required [:iron-ore-mining-operations/entityId :iron-ore-mining-operations/shiftId :iron-ore-mining-operations/oreGradePercent :iron-ore-mining-operations/tonnageOutput :iron-ore-mining-operations/loggedAt :iron-ore-mining-operations/isVerified])
+    (:invariant "Records are immutable once appended; no record may be deleted or modified after logging.")
+    (:meaning "Append-only audit ledger for ore production records"))
+
+  (class :iron-ore-mining-operations/MaintenanceSchedule
+    (:extends [:kotoba/Resource])
+    (:implements [:iron-ore-mining-operations/DomainGovernedArtifact])
+    (:primary-key :iron-ore-mining-operations/entityId)
+    (:required [:iron-ore-mining-operations/entityId :iron-ore-mining-operations/equipmentId :iron-ore-mining-operations/scheduledStart :iron-ore-mining-operations/scheduledEnd :iron-ore-mining-operations/maintenanceType :iron-ore-mining-operations/isApproved])
+    (:invariant "Extraction authority, blasting operations, and mine-safety-authority decisions are permanently excluded and never proposable or human-overri")
+    (:meaning "Independent compliance enforcement layer between advisor and operations"))
+
+  (class :iron-ore-mining-operations/SafetyConcernFlag
+    (:extends [:kotoba/Resource])
+    (:implements [:iron-ore-mining-operations/DomainGovernedArtifact])
+    (:primary-key :iron-ore-mining-operations/entityId)
+    (:required [:iron-ore-mining-operations/entityId :iron-ore-mining-operations/concernDescription :iron-ore-mining-operations/severityLevel :iron-ore-mining-operations/raisedAt :iron-ore-mining-operations/isPermanentHold])
+    (:invariant "Any SafetyConcernFlag with severity >= 3 must block all related operations until manually resolved by an authorized operator.")
+    (:meaning "Permanent hold enforcement for surface mine-safety concerns"))
+
+  (class :iron-ore-mining-operations/ShipmentOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:iron-ore-mining-operations/DomainGovernedArtifact])
+    (:primary-key :iron-ore-mining-operations/entityId)
+    (:required [:iron-ore-mining-operations/entityId :iron-ore-mining-operations/destinationPort :iron-ore-mining-operations/totalTonnage :iron-ore-mining-operations/dispatchedAt :iron-ore-mining-operations/isDelivered])
+    (:invariant "The IronOps-LLM advisor may only propose; the Iron Ore Governor alone decides. No proposal bypasses the Governor.")
+    (:meaning "Architectural separation between LLM advisor and independent Governor"))
+
+  (class :iron-ore-mining-operations/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:iron-ore-mining-operations/DomainGovernedArtifact])
+    (:primary-key :iron-ore-mining-operations/entityId)
+    (:required [:iron-ore-mining-operations/entityId :iron-ore-mining-operations/decisionOutcome :iron-ore-mining-operations/rationale :iron-ore-mining-operations/decidedAt :iron-ore-mining-operations/isHardBlocked])
+    (:invariant "Every ShipmentOrder must reference at least one verified OreProductionRecord; unverified records cannot be shipped.")
+    (:meaning "Traceability from ore production through shipment dispatch"))
+
+  (class :iron-ore-mining-operations/AdvisorProposal
+    (:extends [:kotoba/Resource])
+    (:implements [:iron-ore-mining-operations/DomainGovernedArtifact])
+    (:primary-key :iron-ore-mining-operations/entityId)
+    (:required [:iron-ore-mining-operations/entityId :iron-ore-mining-operations/operationType :iron-ore-mining-operations/proposedPayload :iron-ore-mining-operations/proposedAt :iron-ore-mining-operations/isConsumed])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A coordination operation proposed by the IronOps-LLM advisor before Governor review."))
+
+  (relation :iron-ore-mining-operations/productionRecordBelongsToShift
+    (:from :iron-ore-mining-operations/OreProductionRecord)
+    (:to :iron-ore-mining-operations/MaintenanceSchedule)
+    (:foreign-key :iron-ore-mining-operations/entityId))
+
+  (relation :iron-ore-mining-operations/safetyConcernTriggersHold
+    (:from :iron-ore-mining-operations/SafetyConcernFlag)
+    (:to :iron-ore-mining-operations/GovernorDecision)
+    (:foreign-key :iron-ore-mining-operations/entityId))
+
+  (relation :iron-ore-mining-operations/shipmentOrderReferencesProduction
+    (:from :iron-ore-mining-operations/ShipmentOrder)
+    (:to :iron-ore-mining-operations/OreProductionRecord)
+    (:foreign-key :iron-ore-mining-operations/entityId))
+
+  (relation :iron-ore-mining-operations/advisorProposalReviewedByGovernor
+    (:from :iron-ore-mining-operations/AdvisorProposal)
+    (:to :iron-ore-mining-operations/GovernorDecision)
+    (:foreign-key :iron-ore-mining-operations/entityId))
+
+  (relation :iron-ore-mining-operations/maintenanceScheduleCoversEquipment
+    (:from :iron-ore-mining-operations/MaintenanceSchedule)
+    (:to :iron-ore-mining-operations/SafetyConcernFlag)
+    (:foreign-key :iron-ore-mining-operations/entityId))
+
+  (action :iron-ore-mining-operations/log-ore-production
+    (:target :iron-ore-mining-operations/OreProductionRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends a new ore production record to the audit ledger with grade and tonnage data."))
+
+  (action :iron-ore-mining-operations/schedule-equipment-maintenance
+    (:target :iron-ore-mining-operations/MaintenanceSchedule)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a maintenance schedule entry for mining equipment and routes it to the Governor for approval."))
+
+  (action :iron-ore-mining-operations/flag-safety-concern
+    (:target :iron-ore-mining-operations/SafetyConcernFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Raises a surface mine-safety concern that always places a permanent hold on related operations."))
+
+  (action :iron-ore-mining-operations/coordinate-ore-shipment
+    (:target :iron-ore-mining-operations/ShipmentOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initiates an outbound ore shipment coordination order linked to production records."))
+
+  (action :iron-ore-mining-operations/record-governor-decision
+    (:target :iron-ore-mining-operations/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable decision record from the Iron Ore Governor on a proposed operation."))
+
+  (action :iron-ore-mining-operations/submit-advisor-proposal
+    (:target :iron-ore-mining-operations/AdvisorProposal)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new coordination operation proposal from the IronOps-LLM advisor for Governor review."))
+
+)
